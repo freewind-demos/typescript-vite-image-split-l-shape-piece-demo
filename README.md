@@ -1,8 +1,10 @@
-# 左上 1/4 + L 形碎片分割（Vite + TypeScript）
+# 左上 1/4 + L 形碎片分割（React + Vite + TypeScript）
 
 ## 简介
 
 在浏览器里把一张图按 **2×2 象限** 切开：**左上角 1/4** 单独成一张小图；**其余三个象限**（右上、左下、右下）拼成 **一块 L 形** 碎片。两块之间用间距分开，每块边缘有描边（矩形块用 CSS 边框，L 形用 SVG 路径描边）。
+
+界面用 **React 19** 编写（`src/App.tsx` + `src/main.tsx`），切图算法仍在 `src/split.ts`，与 UI 分离。
 
 ## 快速开始
 
@@ -112,7 +114,7 @@ export async function splitTopLeftAndLShape(
 }
 ```
 
-页面入口 `src/main.ts` 会生成内置渐变示例图（无需 `public` 图片即可跑），也支持选择本地文件；分割结果插入 DOM，并套上间距与边框样式。
+页面入口 `src/main.tsx` 挂载 `App`；`App` 内用 state 管理图源与象限宽度，生成内置渐变示例图（无需 `public` 图片即可跑），也支持选择本地文件；L 形 SVG 通过 `dangerouslySetInnerHTML` 注入（与原先字符串模板等价）。
 
 ## 注意事项
 
@@ -131,3 +133,5 @@ export async function splitTopLeftAndLShape(
 **碎片之间的间隔** 不写在切图算法里，而是交给布局：两个碎片并排，中间用 `gap` 留出空白，看起来就像拼图块之间留缝。
 
 把这几件事串起来：**左上**用 canvas 导出小图；**L** 用整图 + 裁剪 + 描边；**间距**用 flex；这样就和当前拼图项目里「按区域切片、再展示」的思路一致，只是这里特意把四块里的三块合并成一种形状。
+
+换成 React 之后，交互状态（当前图片 URL、象限宽度、加载与错误）由组件 state 管理；换图时 `useEffect` 依赖 `imageSrc` 自动重新分割，改宽度则需点「分割」，行为与改版前一致。
