@@ -1,12 +1,7 @@
 /**
- * 将整图按 2×2 象限划分：左上 1/4 为一块，其余三块（右上 + 左下 + 右下）合并为 L 形一块。
- * 坐标系与「原图宽高」一致，象限在像素上为整图的一半宽 × 一半高。
+ * 演示：用一张整图 + SVG clipPath 裁出「去掉左上 1/4 后」的 L 形区域。
+ * 坐标系：整图宽 = 2×半宽，整图高 = 2×半高（与 2×2 象限划分一致）。
  */
-
-export function getPixelScale(): number {
-  if (typeof window === 'undefined') return 1;
-  return Math.min(2, window.devicePixelRatio || 1);
-}
 
 export async function loadImage(imageSrc: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -18,30 +13,26 @@ export async function loadImage(imageSrc: string): Promise<HTMLImageElement> {
   });
 }
 
-export type SplitTopLeftAndLResult = {
-  /** 左上象限的 data URL（单独一张小图） */
-  topLeftDataUrl: string;
-  /**
-   * L 形碎片：与整图同比例的 SVG 字符串（clip + 描边），使用 imageHref 作为图源。
-   */
-  lShapeSvgMarkup: string;
-  /** 整图 高/宽 */
+export type LShapeSvgResult = {
+  /** 可插入 DOM 的 SVG 片段：<image> + clipPath + 描边 */
+  svgMarkup: string;
+  /** 整图高/宽 */
   aspectRatio: number;
-  /** 逻辑宽度：半图宽 = cellSize，整图宽 = 2×cellSize */
-  cellSize: number;
-  /** 整图逻辑尺寸（与 SVG viewBox 一致） */
+  /** 与 viewBox 一致的逻辑尺寸 */
   fullWidth: number;
   fullHeight: number;
+  /** L 形路径 d 属性（便于对照） */
+  pathD: string;
 };
 
 /**
- * @param imageSrc 同源图片 URL、blob URL 或 data URL
- * @param cellSize 单个象限的逻辑宽度（CSS px），高度 = cellSize × aspectRatio
+ * @param imageSrc 同源 URL、模块导入 URL 等
+ * @param cellSize 半图宽的 CSS 逻辑像素（象限宽度）
  */
-export async function splitTopLeftAndLShape(
+export async function buildLShapeSvgFromImage(
   imageSrc: string,
   cellSize: number
-): Promise<SplitTopLeftAndLResult> {
+): Promise<LShapeSvgResult> {
   const img = await loadImage(imageSrc);
   const iw = img.naturalWidth;
   const ih = img.naturalHeight;
@@ -49,30 +40,18 @@ export async function splitTopLeftAndLShape(
     throw new Error('Invalid image dimensions');
   }
 
-  const qw = iw / 2;
-  const qh = ih / 2;
   const aspectRatio = ih / iw;
-
   const logicalW = cellSize;
   const logicalH = cellSize * aspectRatio;
   const fullW = logicalW * 2;
   const fullH = logicalH * 2;
-  const pxScale = getPixelScale();
-
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.round(logicalW * pxScale);
-  canvas.height = Math.round(logicalH * pxScale);
-  const ctx = canvas.getContext('2d')!;
-  ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(img, 0, 0, qw, qh, 0, 0, canvas.width, canvas.height);
-
-  const topLeftDataUrl = canvas.toDataURL();
 
   const lw = logicalW;
   const lh = logicalH;
   const fw = fullW;
   const fh = fullH;
+
+  /** 右上 + 右下 + 左下 三块拼成的 L 形外轮廓 */
   const pathD = `M ${lw} 0 L ${fw} 0 L ${fw} ${fh} L 0 ${fh} L 0 ${lh} L ${lw} ${lh} Z`;
 
   const safeHref = imageSrc
@@ -82,21 +61,20 @@ export async function splitTopLeftAndLShape(
 
   const clipId = `clipL-${Math.random().toString(36).slice(2, 11)}`;
 
-  const lShapeSvgMarkup = `
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${fw} ${fh}" width="${fw}" height="${fh}" class="l-shape-svg" aria-label="L 形碎片">
+  const svgMarkup = `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${fw} ${fh}" width="${fw}" height="${fh}" class="l-shape-svg" aria-label="L 形裁切">
   <defs>
     <clipPath id="${clipId}"><path d="${pathD}"/></clipPath>
   </defs>
   <image href="${safeHref}" width="${fw}" height="${fh}" preserveAspectRatio="none" clip-path="url(#${clipId})"/>
-  <path d="${pathD}" fill="none" stroke="#2c3e50" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke" class="l-shape-stroke"/>
+  <path d="${pathD}" fill="none" stroke="#2c3e50" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
 </svg>`.trim();
 
   return {
-    topLeftDataUrl,
-    lShapeSvgMarkup,
+    svgMarkup,
     aspectRatio,
-    cellSize,
     fullWidth: fullW,
     fullHeight: fullH,
+    pathD,
   };
 }
